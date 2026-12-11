@@ -1,0 +1,6 @@
+{
+  "name": "AURA — Luxury Platform",
+  "description": "Ultra-luxury Parisian haute couture, high jewelry, and maison archives e-commerce platform with Private Salon concierge, Authenticity Verification Portal, and Executive Admin Command Center.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
