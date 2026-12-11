@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { Award, KeyRound, LogOut, ShieldCheck, X } from 'lucide-react';
 import { useAura } from './AuraProvider';
+import { formatUsd } from '../lib/utils';
 
 export function MembershipModal() {
   const {
@@ -84,7 +85,7 @@ export function MembershipModal() {
                         {memberProfile?.vipTier || 'Privé Gold'}
                       </span>
                       <span className="font-luxury-mono text-[11px] text-[#A39E93]">
-                        Spend: ${(memberProfile?.totalSpend ?? 0).toLocaleString()}
+                        Spend: {formatUsd(memberProfile?.totalSpend ?? 0)}
                       </span>
                     </div>
                     <div className="font-editorial mt-2 text-2xl tracking-[0.06em]">
@@ -120,7 +121,7 @@ export function MembershipModal() {
                               <span className="text-[#A39E93]">{ord.status}</span>
                             </div>
                             <span className="font-luxury-mono text-[#F5EFE6]">
-                              ${ord.totalAmount.toLocaleString()}
+                              {formatUsd(ord.totalAmount)}
                             </span>
                           </div>
                         ))}

@@ -27,6 +27,7 @@ import {
   Users,
 } from 'lucide-react';
 import { getFirebaseIdToken, signInWithGoogle } from '../src/lib/firebase';
+import { formatUsd, formatUtcTimestamp } from '../lib/utils';
 import type {
   AdminAppointment,
   AdminClient,
@@ -1002,7 +1003,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                     Total Revenue
                   </div>
                   <div className="font-luxury-mono mt-3 text-3xl text-[#D4AF37]">
-                    ${data.kpis.totalRevenue.toLocaleString()}
+                    {formatUsd(data.kpis.totalRevenue)}
                   </div>
                   <div className="mt-2 text-[11px] text-[#A39E93]">
                     {data.kpis.totalOrders} verified bespoke acquisitions
@@ -1014,7 +1015,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                     Average Order Value (AOV)
                   </div>
                   <div className="font-luxury-mono mt-3 text-3xl text-[#F5EFE6]">
-                    ${data.kpis.aov.toLocaleString()}
+                    {formatUsd(data.kpis.aov)}
                   </div>
                   <div className="mt-2 text-[11px] text-[#A39E93]">
                     High-jewelry & couture composite
@@ -1169,7 +1170,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                           </div>
                         </div>
                         <div className="font-luxury-mono shrink-0 text-sm text-[#F5EFE6]">
-                          ${ord.totalAmount.toLocaleString()}
+                          {formatUsd(ord.totalAmount)}
                         </div>
                       </div>
                     ))}
@@ -1492,7 +1493,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                                 className="w-28 border border-[#D4AF37]/50 bg-[#141414] px-2 py-1 text-right text-xs text-[#F5EFE6]"
                               />
                             ) : (
-                              `$${p.price.toLocaleString()}`
+                              formatUsd(p.price)
                             )}
                           </td>
                           <td className="px-5 py-4 text-right">
@@ -1605,7 +1606,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
 
                       <div className="flex flex-wrap items-center gap-3">
                         <div className="font-luxury-mono text-lg text-[#D4AF37]">
-                          ${ord.totalAmount.toLocaleString()}
+                          {formatUsd(ord.totalAmount)}
                         </div>
                         {canUnmask && !unmasked && (
                           <button
@@ -1720,7 +1721,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                               Lifetime Spend
                             </div>
                             <div className="font-luxury-mono mt-1 text-lg text-[#D4AF37]">
-                              ${client.totalSpend.toLocaleString()}
+                              {formatUsd(client.totalSpend)}
                             </div>
                           </div>
                         </div>
@@ -2067,7 +2068,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                     {filteredAuditLogs.map((log) => (
                       <tr key={log.id} className="hover:bg-[#202020]/50">
                         <td className="font-luxury-mono whitespace-nowrap px-4 py-3 text-[11px] text-[#A39E93]">
-                          {new Date(log.createdAt).toLocaleString()}
+                          {formatUtcTimestamp(log.createdAt)}
                         </td>
                         <td className="px-4 py-3">
                           <div className="text-[#F5EFE6]">{log.actorEmail}</div>

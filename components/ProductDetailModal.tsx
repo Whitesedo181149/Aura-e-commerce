@@ -15,6 +15,7 @@ import {
   ZoomIn,
 } from 'lucide-react';
 import { useAura } from './AuraProvider';
+import { formatUsd } from '../lib/utils';
 import type { Product } from '../src/types/aura';
 
 interface ProductDetailViewProps {
@@ -278,7 +279,7 @@ export function ProductDetailView({
               </h1>
               <div className="mt-4 flex items-baseline justify-between border-y border-[#8C734B]/20 py-4">
                 <span className="font-luxury-mono text-2xl text-[#D4AF37]">
-                  ${product.price.toLocaleString()}
+                  {formatUsd(product.price)}
                 </span>
                 <span className="text-[11px] tracking-[0.14em] text-[#A39E93] uppercase">
                   {product.availability} · {product.stock > 0 ? `${product.stock} Available` : 'Vault Waitlist'}

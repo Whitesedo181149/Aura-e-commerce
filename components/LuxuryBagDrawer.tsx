@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAura } from './AuraProvider';
+import { formatUsd } from '../lib/utils';
 import { getFirebaseIdToken } from '../src/lib/firebase';
 
 type CheckoutStep = 'bag' | 'client' | 'delivery' | 'payment' | 'confirmed';
@@ -254,7 +255,7 @@ export function LuxuryBagDrawer() {
                                   </button>
                                 </div>
                                 <span className="font-luxury-mono text-sm text-[#D4AF37]">
-                                  ${(product.price * quantity).toLocaleString()}
+                                  {formatUsd(product.price * quantity)}
                                 </span>
                               </div>
                             </div>
@@ -452,7 +453,7 @@ export function LuxuryBagDrawer() {
                     <div className="flex justify-between border-t border-[#8C734B]/20 pt-2 text-sm text-[#F5EFE6]">
                       <span>Total Acquisition</span>
                       <span className="font-luxury-mono text-[#D4AF37]">
-                        ${cartTotal.toLocaleString()}
+                        {formatUsd(cartTotal)}
                       </span>
                     </div>
                   </div>
@@ -494,7 +495,7 @@ export function LuxuryBagDrawer() {
                     <div className="flex justify-between border-t border-[#8C734B]/20 pt-3 text-sm">
                       <span className="text-[#A39E93]">Verified Total</span>
                       <span className="font-luxury-mono text-[#D4AF37]">
-                        ${confirmedOrder.totalAmount.toLocaleString()}
+                        {formatUsd(confirmedOrder.totalAmount)}
                       </span>
                     </div>
                   </div>
@@ -510,7 +511,7 @@ export function LuxuryBagDrawer() {
                     Estimated Total (Insured Delivery Included)
                   </span>
                   <span className="font-luxury-mono text-lg text-[#D4AF37]">
-                    ${cartTotal.toLocaleString()}
+                    {formatUsd(cartTotal)}
                   </span>
                 </div>
 

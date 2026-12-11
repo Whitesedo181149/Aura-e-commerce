@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAura } from './AuraProvider';
+import { formatUsd } from '../lib/utils';
 import type { Product } from '../src/types/aura';
 
 interface StorefrontHeaderProps {
@@ -272,7 +273,7 @@ export function StorefrontHeader({
                           {item.name}
                         </div>
                         <div className="font-luxury-mono mt-0.5 text-xs text-[#D4AF37]">
-                          ${item.price.toLocaleString()}
+                          {formatUsd(item.price)}
                         </div>
                       </div>
                     </button>

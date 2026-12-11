@@ -4,7 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Lenis from 'lenis';
-import { motion, useScroll, useTransform } from 'motion/react';
+import { motion } from 'motion/react';
+import { formatUsd } from '../lib/utils';
 import {
   ArrowRight,
   ChevronLeft,
@@ -42,13 +43,28 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
   const [availabilityFilter, setAvailabilityFilter] = useState<string>('ALL');
   const [materialFilter, setMaterialFilter] = useState<string>('ALL');
 
-  // Parallax hero tracking (0.85x scroll feel)
-  const heroRef = useRef<HTMLElement | null>(null);
-  const { scrollYProgress } = useScroll({
-    target: heroRef,
-    offset: ['start start', 'end start'],
-  });
-  const heroImageY = useTransform(scrollYProgress, [0, 1], ['0%', '15%']);
+  // Hydration-safe 0.85x parallax scroll via compositor transform ref
+  const heroBgRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let rafId = 0;
+    const updateParallax = () => {
+      if (heroBgRef.current) {
+        const y = Math.min(window.scrollY * 0.15, 160);
+        heroBgRef.current.style.transform = `translate3d(0, ${y}px, 0)`;
+      }
+      rafId = 0;
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateParallax);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, []);
 
   // Weighted Smooth Inertia Scroll via Lenis
   useEffect(() => {
@@ -157,13 +173,12 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
       <main>
         {/* 1. FULL-BLEED EDITORIAL HERO */}
         <section
-          ref={heroRef}
           className="relative flex min-h-[92vh] items-center overflow-hidden pt-28 pb-16 lg:min-h-[94vh]"
         >
           {/* Parallax Editorial Photography */}
-          <motion.div
-            style={{ y: heroImageY }}
-            className="pointer-events-none absolute inset-0 z-0"
+          <div
+            ref={heroBgRef}
+            className="pointer-events-none absolute inset-0 z-0 will-change-transform"
           >
             <Image
               src="/images/aura_hero_palace_couture_1796968920836.jpg"
@@ -177,7 +192,7 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
             {/* Measured Obsidian Scrim for seamless typography blend */}
             <div className="absolute inset-0 bg-gradient-to-r from-[#0E0E0E] via-[#0E0E0E]/82 to-transparent lg:via-[#0E0E0E]/68" />
             <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#0E0E0E] to-transparent" />
-          </motion.div>
+          </div>
 
           {/* Left-Aligned Editorial Typography */}
           <div className="relative z-10 mx-auto w-full max-w-[1440px] px-6 lg:px-14">
@@ -195,8 +210,7 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
                 initial={{ opacity: 0, y: 24 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, delay: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="font-editorial text-gold-shimmer mt-4 text-5xl font-light leading-[1.04] tracking-[0.11em] uppercase sm:text-6xl lg:text-[68px]"
-                style={{ textWrap: 'balance' }}
+                className="font-editorial text-gold-shimmer text-balance mt-4 text-5xl font-light leading-[1.04] tracking-[0.11em] uppercase sm:text-6xl lg:text-[68px]"
               >
                 {cms.heroHeadline}
               </motion.h1>
@@ -338,7 +352,7 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
                       </div>
                     </div>
                     <div className="font-luxury-mono shrink-0 text-sm text-[#D4AF37]">
-                      ${item.price.toLocaleString()}
+                      {formatUsd(item.price)}
                     </div>
                   </div>
 
@@ -575,7 +589,7 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
 
                       <div className="mt-auto flex items-center justify-between border-t border-[#8C734B]/20 pt-4">
                         <span className="font-luxury-mono text-base text-[#D4AF37]">
-                          ${product.price.toLocaleString()}
+                          {formatUsd(product.price)}
                         </span>
                         <Link
                           href={`/product/${product.slug}`}
