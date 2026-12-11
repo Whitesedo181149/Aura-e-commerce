@@ -1,8 +1,7 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { db } from '../../../src/db/index.ts';
+import { DatabaseUnavailableError, db } from '../../../src/db/index.ts';
 import { appointments } from '../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../src/db/seed.ts';
 import {
   getClientDeviceTag,
   upsertFirebaseUser,
@@ -11,9 +10,10 @@ import {
 } from '../../../src/lib/auth-server.ts';
 import { appointmentCreateSchema, sanitizeText } from '../../../src/lib/security.ts';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
     const body = await req.json();
     const parsed = appointmentCreateSchema.safeParse(body);
     if (!parsed.success) {
@@ -67,6 +67,15 @@ export async function POST(req: Request) {
     return NextResponse.json({ appointment: created[0] }, { status: 201 });
   } catch (error) {
     console.error('Appointment booking failed:', error);
-    return NextResponse.json({ error: 'Unable to schedule Private Salon appointment.' }, { status: 500 });
+    const status = error instanceof DatabaseUnavailableError ? 503 : 500;
+    return NextResponse.json(
+      {
+        error:
+          status === 503
+            ? 'Private Salon scheduling is temporarily unavailable.'
+            : 'Unable to schedule Private Salon appointment.',
+      },
+      { status },
+    );
   }
 }

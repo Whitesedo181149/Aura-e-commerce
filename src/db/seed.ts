@@ -1,11 +1,10 @@
 // src/db/seed.ts
 import { sql } from 'drizzle-orm';
-import { db } from './index.ts';
+import { getDb, isDatabaseConfigured } from './index.ts';
 import { appointments, auditLogs, cmsSettings, orders, products, users } from './schema.ts';
 
 declare global {
-  var _auraSeedPromise: Promise<void> | undefined;
-  var _auraSeedDone: boolean | undefined;
+  var _auraSeedExecuted: boolean | undefined;
 }
 
 const INITIAL_PRODUCTS = [
@@ -23,14 +22,19 @@ const INITIAL_PRODUCTS = [
     availability: 'In Atelier',
     certificateId: 'AURA-CERT-8841-VN',
     nfcHash: '0x9f3c7e1a84b26d05f4a19e2c8d3b7e4f1a2c6b90',
-    provenance: 'Hand-selected ethically certified Niloticus skin tanned in Lyon and saddle-stitched in Rue du Faubourg Saint-Honoré.',
+    provenance:
+      'Hand-selected ethically certified Niloticus skin tanned in Lyon and saddle-stitched in Rue du Faubourg Saint-Honoré.',
     artisanName: 'Henri Delacroix',
     originAtelier: 'Paris — Faubourg Saint-Honoré',
     craftingHours: 96,
-    description: 'An architectural top-handle masterpiece sculpted from matte obsidian Niloticus crocodile leather and crowned with solid 18k brushed champagne gold clasp and padlock hardware.',
-    craftsmanshipDetails: 'Each panel is cut from a single symmetrical belly hide and hand-stitched using waxed linen thread with traditional two-needle Parisian saddle stitching (640 stitches per handle).',
-    sizingDetails: 'Dimensions: 30 cm W × 22 cm H × 12 cm D. Includes bespoke clochette, solid gold lock, and custom silk rain shield.',
-    deliveryDetails: 'Delivered via insured Malca-Amit armored white-glove courier in an Obsidian Velvet presentation trunk within 48 hours globally.',
+    description:
+      'An architectural top-handle masterpiece sculpted from matte obsidian Niloticus crocodile leather and crowned with solid 18k brushed champagne gold clasp and padlock hardware.',
+    craftsmanshipDetails:
+      'Each panel is cut from a single symmetrical belly hide and hand-stitched using waxed linen thread with traditional two-needle Parisian saddle stitching (640 stitches per handle).',
+    sizingDetails:
+      'Dimensions: 30 cm W × 22 cm H × 12 cm D. Includes bespoke clochette, solid gold lock, and custom silk rain shield.',
+    deliveryDetails:
+      'Delivered via insured Malca-Amit armored white-glove courier in an Obsidian Velvet presentation trunk within 48 hours globally.',
     imageUrl: '/images/aura_bag_obsidian_croc_1796968914688.jpg',
     galleryUrls: JSON.stringify([
       '/images/aura_bag_obsidian_croc_1796968914688.jpg',
@@ -52,14 +56,19 @@ const INITIAL_PRODUCTS = [
     availability: 'Private Vault',
     certificateId: 'AURA-CERT-9024-EM',
     nfcHash: '0x4b8e2f6c19d07a53e1f4c8b2a6d9e0f3c7a1b5d2',
-    provenance: 'Certified unheated Muzo Colombian emeralds paired with Kimberley-certified D-Flawless pear-cut diamonds, crafted at Place Vendôme.',
+    provenance:
+      'Certified unheated Muzo Colombian emeralds paired with Kimberley-certified D-Flawless pear-cut diamonds, crafted at Place Vendôme.',
     artisanName: 'Maître Laurent Moreau',
     originAtelier: 'Paris — 12 Place Vendôme',
     craftingHours: 640,
-    description: 'A cascading collar of extraordinary Colombian emeralds suspended from articulated platinum knife-edge links, centered by an 11.4-carat emerald-cut Muzo stone.',
-    craftsmanshipDetails: 'Over 640 hours of microscopic pavé setting and articulated link engineering ensure the collar drapes effortlessly like liquid silk along the collarbone.',
-    sizingDetails: 'Adjustable hidden platinum clasp from 38 cm to 41 cm. Complimentary in-salon fitting with our head gemologist.',
-    deliveryDetails: 'Personal armored courier hand-delivery with full Lloyd’s of London transit coverage and SSEF Gemological Dossier.',
+    description:
+      'A cascading collar of extraordinary Colombian emeralds suspended from articulated platinum knife-edge links, centered by an 11.4-carat emerald-cut Muzo stone.',
+    craftsmanshipDetails:
+      'Over 640 hours of microscopic pavé setting and articulated link engineering ensure the collar drapes effortlessly like liquid silk along the collarbone.',
+    sizingDetails:
+      'Adjustable hidden platinum clasp from 38 cm to 41 cm. Complimentary in-salon fitting with our head gemologist.',
+    deliveryDetails:
+      'Personal armored courier hand-delivery with full Lloyd’s of London transit coverage and SSEF Gemological Dossier.',
     imageUrl: '/images/aura_jewelry_emerald_collar_1796968900661.jpg',
     galleryUrls: JSON.stringify([
       '/images/aura_jewelry_emerald_collar_1796968900661.jpg',
@@ -82,14 +91,19 @@ const INITIAL_PRODUCTS = [
     availability: 'Made to Order',
     certificateId: 'AURA-CERT-7712-HC',
     nfcHash: '0x7c1d9a4e52f83b60d2e7a9c4f1b8e3d6a0c5f2e9',
-    provenance: 'Cut from archival 1978 house patterns in Lyon silk velvet, hand-embroidered by Maison Lesage artisans with 14,000 tonal jet micro-beads.',
+    provenance:
+      'Cut from archival 1978 house patterns in Lyon silk velvet, hand-embroidered by Maison Lesage artisans with 14,000 tonal jet micro-beads.',
     artisanName: 'Éléonore Vasseur',
     originAtelier: 'Paris — Avenue Montaigne',
     craftingHours: 210,
-    description: 'Razor-sharp Parisian evening tailoring realized in deep midnight silk velvet with hand-beaded duchess satin peak lapels and sculpted waist architecture.',
-    craftsmanshipDetails: 'Constructed on floating horsehair canvas with hand-padded lapels and hand-felled silk organza lining for weightless structure.',
-    sizingDetails: 'Tailored to private measurements (EU 34–54). Includes two complimentary virtual or Paris salon fittings.',
-    deliveryDetails: 'Delivered in a cedar-lined garment trunk via white-glove courier with complimentary pressing service.',
+    description:
+      'Razor-sharp Parisian evening tailoring realized in deep midnight silk velvet with hand-beaded duchess satin peak lapels and sculpted waist architecture.',
+    craftsmanshipDetails:
+      'Constructed on floating horsehair canvas with hand-padded lapels and hand-felled silk organza lining for weightless structure.',
+    sizingDetails:
+      'Tailored to private measurements (EU 34–54). Includes two complimentary virtual or Paris salon fittings.',
+    deliveryDetails:
+      'Delivered in a cedar-lined garment trunk via white-glove courier with complimentary pressing service.',
     imageUrl: '/images/aura_couture_velvet_tuxedo_1796968900797.jpg',
     galleryUrls: JSON.stringify([
       '/images/aura_couture_velvet_tuxedo_1796968900797.jpg',
@@ -111,14 +125,19 @@ const INITIAL_PRODUCTS = [
     availability: 'In Atelier',
     certificateId: 'AURA-CERT-6519-HG',
     nfcHash: '0x2e6a4c9f81b35d70e3f2a8c1d4b9e6f0a5c8d3b7',
-    provenance: 'Geneva Seal certified Calibre HG-09 flying tourbillon assembled by a single master watchmaker from 298 hand-finished components.',
+    provenance:
+      'Geneva Seal certified Calibre HG-09 flying tourbillon assembled by a single master watchmaker from 298 hand-finished components.',
     artisanName: 'Sébastien Rochat',
     originAtelier: 'Geneva — Rue du Rhône',
     craftingHours: 480,
-    description: 'An openworked flying tourbillon timepiece sculpted from solid 18k champagne gold, revealing hand-anglage bridges and a 72-hour twin-barrel reserve.',
-    craftsmanshipDetails: 'Every interior angle is beveled by hand with gentian wood stems and diamond paste; black-polished titanium tourbillon cage weighs just 0.29 grams.',
-    sizingDetails: '39.5 mm case diameter, 8.9 mm thickness. Custom alligator strap fitted precisely to wrist circumference.',
-    deliveryDetails: 'Hand-delivered in a lacquered Geneva presentation winder box with encrypted NFC provenance passport.',
+    description:
+      'An openworked flying tourbillon timepiece sculpted from solid 18k champagne gold, revealing hand-anglage bridges and a 72-hour twin-barrel reserve.',
+    craftsmanshipDetails:
+      'Every interior angle is beveled by hand with gentian wood stems and diamond paste; black-polished titanium tourbillon cage weighs just 0.29 grams.',
+    sizingDetails:
+      '39.5 mm case diameter, 8.9 mm thickness. Custom alligator strap fitted precisely to wrist circumference.',
+    deliveryDetails:
+      'Hand-delivered in a lacquered Geneva presentation winder box with encrypted NFC provenance passport.',
     imageUrl: '/images/aura_watch_tourbillon_gold_1796968903378.jpg',
     galleryUrls: JSON.stringify([
       '/images/aura_watch_tourbillon_gold_1796968903378.jpg',
@@ -140,14 +159,18 @@ const INITIAL_PRODUCTS = [
     availability: 'Made to Order',
     certificateId: 'AURA-CERT-5308-PR',
     nfcHash: '0x8d4f1b7e63a92c40f5d8b1e2a7c4f9d0e6b3a8c1',
-    provenance: 'Signature look of The Winter Edit, featuring botanical gold bullion embroidery crafted across four weeks in our Paris couture salon.',
+    provenance:
+      'Signature look of The Winter Edit, featuring botanical gold bullion embroidery crafted across four weeks in our Paris couture salon.',
     artisanName: 'Éléonore Vasseur',
     originAtelier: 'Paris — Avenue Montaigne',
     craftingHours: 520,
-    description: 'Floor-length sculpted black silk velvet evening gown embroidered with baroque antique gold botanical motifs inspired by 18th-century Parisian salons.',
-    craftsmanshipDetails: 'Over 320 meters of real gold-wrapped silk thread applied via Luneville tambour embroidery over a structured internal corset.',
+    description:
+      'Floor-length sculpted black silk velvet evening gown embroidered with baroque antique gold botanical motifs inspired by 18th-century Parisian salons.',
+    craftsmanshipDetails:
+      'Over 320 meters of real gold-wrapped silk thread applied via Luneville tambour embroidery over a structured internal corset.',
     sizingDetails: 'Bespoke couture creation crafted exclusively to client mannequin dimensions.',
-    deliveryDetails: 'Personal atelier courier delivery anywhere in Europe, North America, Middle East, or Asia.',
+    deliveryDetails:
+      'Personal atelier courier delivery anywhere in Europe, North America, Middle East, or Asia.',
     imageUrl: '/images/aura_hero_palace_couture_1796968920836.jpg',
     galleryUrls: JSON.stringify([
       '/images/aura_hero_palace_couture_1796968920836.jpg',
@@ -169,14 +192,19 @@ const INITIAL_PRODUCTS = [
     availability: 'Private Vault',
     certificateId: 'AURA-CERT-4190-VA',
     nfcHash: '0x5a9e3c1b74d86f20c8a4e9b3f1d7c5a2e0b6f4d8',
-    provenance: 'Re-editioned from the 1994 Valmont Private Archive, hand-forged in solid 18k champagne gold around a natural oil-free octagonal emerald.',
+    provenance:
+      'Re-editioned from the 1994 Valmont Private Archive, hand-forged in solid 18k champagne gold around a natural oil-free octagonal emerald.',
     artisanName: 'Maître Laurent Moreau',
     originAtelier: 'Paris — 12 Place Vendôme',
     craftingHours: 185,
-    description: 'A museum-grade architectural solitaire ring showcasing a luminous 6.2-carat octagonal Colombian emerald held in hand-burnished champagne gold talons.',
-    craftsmanshipDetails: 'Hand-forged shank with satin interior finish and discreet engraved Aura Archive serial hallmark.',
-    sizingDetails: 'Complimentary bespoke resizing within 72 hours at our Paris, Geneva, London, or New York ateliers.',
-    deliveryDetails: 'Insured Ferrari Group armored delivery in a hand-numbered Obsidian Velvet coffret.',
+    description:
+      'A museum-grade architectural solitaire ring showcasing a luminous 6.2-carat octagonal Colombian emerald held in hand-burnished champagne gold talons.',
+    craftsmanshipDetails:
+      'Hand-forged shank with satin interior finish and discreet engraved Aura Archive serial hallmark.',
+    sizingDetails:
+      'Complimentary bespoke resizing within 72 hours at our Paris, Geneva, London, or New York ateliers.',
+    deliveryDetails:
+      'Insured Ferrari Group armored delivery in a hand-numbered Obsidian Velvet coffret.',
     imageUrl: '/images/aura_atelier_craftsmanship_1796968897980.jpg',
     galleryUrls: JSON.stringify([
       '/images/aura_atelier_craftsmanship_1796968897980.jpg',
@@ -197,7 +225,8 @@ const INITIAL_VIP_CLIENTS = [
     address: 'Rue du Lac 18, 1204 Geneva, Switzerland',
     assignedStylist: 'Camille Laurent',
     totalSpend: 468500,
-    privateNotes: 'Collects Place Vendôme high jewelry and archival couture. Prefers encrypted video previews prior to Geneva flight.',
+    privateNotes:
+      'Collects Place Vendôme high jewelry and archival couture. Prefers encrypted video previews prior to Geneva flight.',
   },
   {
     uid: 'vip-seed-alessandro-visconti',
@@ -209,7 +238,8 @@ const INITIAL_VIP_CLIENTS = [
     address: 'Via Gesù 12, 20121 Milan, Italy',
     assignedStylist: 'Julien Marchand',
     totalSpend: 312000,
-    privateNotes: 'Avid haute horlogerie collector. Requests custom obsidian wax-seal presentation on all acquisitions.',
+    privateNotes:
+      'Avid haute horlogerie collector. Requests custom obsidian wax-seal presentation on all acquisitions.',
   },
   {
     uid: 'vip-seed-victoria-kensington',
@@ -221,7 +251,8 @@ const INITIAL_VIP_CLIENTS = [
     address: '27 Grosvenor Square, Mayfair, London W1K 6LF',
     assignedStylist: 'Camille Laurent',
     totalSpend: 164200,
-    privateNotes: 'Interested in rare Niloticus crocodile leather editions and seasonal winter gala pieces.',
+    privateNotes:
+      'Interested in rare Niloticus crocodile leather editions and seasonal winter gala pieces.',
   },
   {
     uid: 'vip-seed-kenji-takahashi',
@@ -233,13 +264,26 @@ const INITIAL_VIP_CLIENTS = [
     address: 'Minami-Aoyama 5-Chome, Minato-ku, Tokyo 107-0062',
     assignedStylist: 'Soraia Mendes',
     totalSpend: 198400,
-    privateNotes: 'Prefers direct armored dispatch to Tokyo private residence with English & Japanese provenance certificates.',
+    privateNotes:
+      'Prefers direct armored dispatch to Tokyo private residence with English & Japanese provenance certificates.',
   },
 ];
 
-async function runSeed() {
+export async function runSafeSeed(): Promise<{ ok: boolean; seeded: string[]; error?: string }> {
+  if (global._auraSeedExecuted) {
+    return { ok: true, seeded: [] };
+  }
+
+  if (!isDatabaseConfigured()) {
+    console.error('[AURA Seed] Skipped: DATABASE_URL is not configured.');
+    return { ok: false, seeded: [], error: 'DATABASE_URL is not configured.' };
+  }
+
+  const seeded: string[] = [];
+
   try {
-    // 1. Seed CMS Settings if missing
+    const db = getDb();
+
     const existingCms = await db.select({ count: sql<number>`count(*)` }).from(cmsSettings);
     if (Number(existingCms[0]?.count ?? 0) === 0) {
       await db.insert(cmsSettings).values({
@@ -259,21 +303,21 @@ async function runSeed() {
         ]),
         announcementText: 'AURA PRIVÉ  •  BESPOKE GLOBAL CONCIERGE  •  WORLDWIDE ATELIER DELIVERY',
       });
+      seeded.push('cms_settings');
     }
 
-    // 2. Seed Products if missing
     const existingProducts = await db.select({ count: sql<number>`count(*)` }).from(products);
     if (Number(existingProducts[0]?.count ?? 0) === 0) {
       await db.insert(products).values(INITIAL_PRODUCTS);
+      seeded.push('products');
     }
 
-    // 3. Seed VIP Clients if missing
     const existingUsers = await db.select({ count: sql<number>`count(*)` }).from(users);
     if (Number(existingUsers[0]?.count ?? 0) === 0) {
       await db.insert(users).values(INITIAL_VIP_CLIENTS);
+      seeded.push('users');
     }
 
-    // 4. Seed Sample Orders if missing
     const existingOrders = await db.select({ count: sql<number>`count(*)` }).from(orders);
     if (Number(existingOrders[0]?.count ?? 0) === 0) {
       await db.insert(orders).values([
@@ -362,9 +406,9 @@ async function runSeed() {
           ]),
         },
       ]);
+      seeded.push('orders');
     }
 
-    // 5. Seed Sample Private Salon Appointments if missing
     const existingAppts = await db.select({ count: sql<number>`count(*)` }).from(appointments);
     if (Number(existingAppts[0]?.count ?? 0) === 0) {
       await db.insert(appointments).values([
@@ -411,18 +455,19 @@ async function runSeed() {
           status: 'Pending',
         },
       ]);
+      seeded.push('appointments');
     }
 
-    // 6. Seed Immutable Audit Log Baseline if missing
     const existingAudits = await db.select({ count: sql<number>`count(*)` }).from(auditLogs);
     if (Number(existingAudits[0]?.count ?? 0) === 0) {
       await db.insert(auditLogs).values([
         {
-          actorEmail: 'mandeepkumar63558@gmail.com',
+          actorEmail: 'system@aura-luxury.com',
           actorRole: 'super_admin',
           action: 'VAULT_CATALOG_INITIALIZED',
-          targetResource: '/api/products',
-          details: 'Initialized 6 certified Winter Edit & Maison Archive pieces with NFC provenance hashes.',
+          targetResource: '/api/storefront',
+          details:
+            'Initialized 6 certified Winter Edit & Maison Archive pieces with NFC provenance hashes.',
           ipDeviceTag: '10.42.0.1 · Paris Vault Core',
           status: 'VERIFIED',
         },
@@ -445,22 +490,14 @@ async function runSeed() {
           status: 'VERIFIED',
         },
       ]);
+      seeded.push('audit_logs');
     }
 
-    global._auraSeedDone = true;
+    global._auraSeedExecuted = true;
+    return { ok: true, seeded };
   } catch (error) {
-    console.error('Database seed failed:', error);
-    throw error;
+    const message = error instanceof Error ? error.message : 'Unknown seed error';
+    console.error('[AURA Seed] Non-fatal seed error:', message);
+    return { ok: false, seeded, error: message };
   }
-}
-
-export async function ensureSeedData(): Promise<void> {
-  if (global._auraSeedDone) return;
-  if (!global._auraSeedPromise) {
-    global._auraSeedPromise = runSeed().catch((err) => {
-      global._auraSeedPromise = undefined;
-      throw err;
-    });
-  }
-  await global._auraSeedPromise;
 }

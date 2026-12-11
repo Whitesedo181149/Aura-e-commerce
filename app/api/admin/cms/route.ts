@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
 import { db } from '../../../../src/db/index.ts';
 import { cmsSettings } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import { requireAdmin, writeAuditLog } from '../../../../src/lib/auth-server.ts';
 import { cmsUpdateSchema, sanitizeText } from '../../../../src/lib/security.ts';
 
+export const dynamic = 'force-dynamic';
+
 export async function PATCH(req: Request) {
   try {
-    await ensureSeedData();
     const auth = await requireAdmin(req, 'manage_cms');
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -21,20 +20,28 @@ export async function PATCH(req: Request) {
     }
 
     const d = parsed.data;
+    const values = {
+      heroEyebrow: sanitizeText(d.heroEyebrow, 60),
+      heroHeadline: sanitizeText(d.heroHeadline, 100),
+      heroSubtitle: sanitizeText(d.heroSubtitle, 80),
+      heroDescription: sanitizeText(d.heroDescription, 400),
+      heroPrimaryCta: sanitizeText(d.heroPrimaryCta, 40),
+      heroSecondaryCta: sanitizeText(d.heroSecondaryCta, 50),
+      announcementText: sanitizeText(d.announcementText, 200),
+      featuredCollectionsJson: JSON.stringify(d.featuredCollections.map((c) => sanitizeText(c, 60))),
+      updatedAt: new Date(),
+    };
+
     const updated = await db
-      .update(cmsSettings)
-      .set({
-        heroEyebrow: sanitizeText(d.heroEyebrow, 60),
-        heroHeadline: sanitizeText(d.heroHeadline, 100),
-        heroSubtitle: sanitizeText(d.heroSubtitle, 80),
-        heroDescription: sanitizeText(d.heroDescription, 400),
-        heroPrimaryCta: sanitizeText(d.heroPrimaryCta, 40),
-        heroSecondaryCta: sanitizeText(d.heroSecondaryCta, 50),
-        announcementText: sanitizeText(d.announcementText, 200),
-        featuredCollectionsJson: JSON.stringify(d.featuredCollections.map((c) => sanitizeText(c, 60))),
-        updatedAt: new Date(),
+      .insert(cmsSettings)
+      .values({
+        key: 'homepage_hero',
+        ...values,
       })
-      .where(eq(cmsSettings.key, 'homepage_hero'))
+      .onConflictDoUpdate({
+        target: cmsSettings.key,
+        set: values,
+      })
       .returning();
 
     await writeAuditLog({

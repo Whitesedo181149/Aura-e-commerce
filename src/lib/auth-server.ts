@@ -3,6 +3,7 @@ import type { DecodedIdToken } from 'firebase-admin/auth';
 import { adminAuth } from './firebase-admin.ts';
 import { db } from '../db/index.ts';
 import { auditLogs, users } from '../db/schema.ts';
+import { getAdminOwnerEmails } from './env.ts';
 import {
   type AdminPermission,
   type AdminRole,
@@ -10,7 +11,12 @@ import {
   verifyExecutiveToken,
 } from './security.ts';
 
-export const OWNER_ADMIN_EMAIL = 'mandeepkumar63558@gmail.com';
+export function isOwnerAdminEmail(email?: string | null): boolean {
+  if (!email) return false;
+  const normalized = email.trim().toLowerCase();
+  const allowed = getAdminOwnerEmails();
+  return allowed.includes(normalized);
+}
 
 export async function verifyFirebaseRequest(req: Request): Promise<DecodedIdToken | null> {
   const authHeader = req.headers.get('authorization');
@@ -29,7 +35,7 @@ export async function verifyFirebaseRequest(req: Request): Promise<DecodedIdToke
 export async function upsertFirebaseUser(decoded: DecodedIdToken) {
   const email = decoded.email ?? 'member@aura-luxury.com';
   const displayName = decoded.name ?? email.split('@')[0];
-  const isOwner = email.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase();
+  const isOwner = isOwnerAdminEmail(email);
   try {
     const result = await db
       .insert(users)
@@ -58,6 +64,7 @@ export async function upsertFirebaseUser(decoded: DecodedIdToken) {
 export interface VerifiedAdminContext {
   email: string;
   role: AdminRole;
+  baseRole: AdminRole;
   ipDeviceTag: string;
 }
 
@@ -106,7 +113,7 @@ export async function requireAdmin(
   const execHeader = req.headers.get('x-aura-exec-token');
   const csrfHeader = req.headers.get('x-aura-csrf-token');
 
-  // 1. Check signed Executive Session Token (issued after Google Auth or Executive Passcode + 2FA)
+  // 1. Check signed Executive Session Token (issued after Google Owner Auth or Executive Passcode + 2FA)
   if (execHeader) {
     const payload = verifyExecutiveToken(execHeader);
     if (!payload) {
@@ -147,14 +154,15 @@ export async function requireAdmin(
       ctx: {
         email: payload.email,
         role: payload.role,
+        baseRole: payload.baseRole,
         ipDeviceTag,
       },
     };
   }
 
-  // 2. Fallback: direct Firebase ID token for verified owner super_admin on GET
+  // 2. Fallback: direct Firebase ID token strictly matching ADMIN_OWNER_EMAIL
   const firebaseUser = await verifyFirebaseRequest(req);
-  if (firebaseUser && firebaseUser.email?.toLowerCase() === OWNER_ADMIN_EMAIL.toLowerCase()) {
+  if (firebaseUser && isOwnerAdminEmail(firebaseUser.email)) {
     const role: AdminRole = 'super_admin';
     if (!hasPermission(role, permission)) {
       return { ok: false, status: 403, error: 'Insufficient permissions.' };
@@ -162,8 +170,9 @@ export async function requireAdmin(
     return {
       ok: true,
       ctx: {
-        email: firebaseUser.email,
+        email: firebaseUser.email!,
         role,
+        baseRole: role,
         ipDeviceTag,
       },
     };

@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
-import { db } from '../../../../src/db/index.ts';
+import { DatabaseUnavailableError, db } from '../../../../src/db/index.ts';
 import { orders } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import { upsertFirebaseUser, verifyFirebaseRequest } from '../../../../src/lib/auth-server.ts';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
     const decoded = await verifyFirebaseRequest(req);
     if (!decoded) {
       return NextResponse.json({ error: 'Unauthorized: Valid sign-in required.' }, { status: 401 });
@@ -39,6 +39,15 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     console.error('Auth sync error:', error);
-    return NextResponse.json({ error: 'Failed to synchronize member profile.' }, { status: 500 });
+    const status = error instanceof DatabaseUnavailableError ? 503 : 500;
+    return NextResponse.json(
+      {
+        error:
+          status === 503
+            ? 'Member services are temporarily unavailable.'
+            : 'Failed to synchronize member profile.',
+      },
+      { status },
+    );
   }
 }

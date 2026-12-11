@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
 import { ilike } from 'drizzle-orm';
-import { db } from '../../../src/db/index.ts';
+import { DatabaseUnavailableError, db } from '../../../src/db/index.ts';
 import { products } from '../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../src/db/seed.ts';
 import { sanitizeText } from '../../../src/lib/security.ts';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    await ensureSeedData();
     const { searchParams } = new URL(req.url);
     const rawCert = searchParams.get('cert') || '';
     const cert = sanitizeText(rawCert, 48).toUpperCase();
@@ -65,9 +63,14 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error('Certificate verification failed:', error);
+    const status = error instanceof DatabaseUnavailableError ? 503 : 503;
     return NextResponse.json(
-      { error: 'Unable to verify certificate right now.' },
-      { status: 500 },
+      {
+        verified: false,
+        dbUnavailable: true,
+        error: 'The AURA Provenance Registry is temporarily unavailable. Please try again shortly.',
+      },
+      { status },
     );
   }
 }

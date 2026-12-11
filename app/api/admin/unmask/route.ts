@@ -3,8 +3,9 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { orders, users } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import { requireAdmin, writeAuditLog } from '../../../../src/lib/auth-server.ts';
+
+export const dynamic = 'force-dynamic';
 
 const unmaskSchema = z.object({
   entityType: z.enum(['client', 'order']),
@@ -13,7 +14,12 @@ const unmaskSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
+    // First confirm caller holds a valid executive session before parsing payload
+    const baseAuth = await requireAdmin(req, 'view_overview');
+    if (!baseAuth.ok) {
+      return NextResponse.json({ error: baseAuth.error }, { status: baseAuth.status });
+    }
+
     const body = await req.json();
     const parsed = unmaskSchema.safeParse(body);
     if (!parsed.success) {

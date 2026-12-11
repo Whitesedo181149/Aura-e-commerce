@@ -3,7 +3,6 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { products } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import { requireAdmin, writeAuditLog } from '../../../../src/lib/auth-server.ts';
 import {
   generateCertificateId,
@@ -12,6 +11,8 @@ import {
   sanitizeSafeImageUrl,
   sanitizeText,
 } from '../../../../src/lib/security.ts';
+
+export const dynamic = 'force-dynamic';
 
 function slugify(input: string): string {
   return (
@@ -27,7 +28,6 @@ function slugify(input: string): string {
 
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
     const auth = await requireAdmin(req, 'manage_products');
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -108,7 +108,6 @@ const patchProductSchema = z.object({
 
 export async function PATCH(req: Request) {
   try {
-    await ensureSeedData();
     const auth = await requireAdmin(req, 'manage_products');
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -163,7 +162,6 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
-    await ensureSeedData();
     const auth = await requireAdmin(req, 'delete_products');
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });

@@ -3,9 +3,10 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { db } from '../../../../src/db/index.ts';
 import { orders } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import { requireAdmin, writeAuditLog } from '../../../../src/lib/auth-server.ts';
 import { orderStatusSchema } from '../../../../src/lib/security.ts';
+
+export const dynamic = 'force-dynamic';
 
 const patchSchema = orderStatusSchema.extend({
   id: z.number().int().positive(),
@@ -13,7 +14,6 @@ const patchSchema = orderStatusSchema.extend({
 
 export async function PATCH(req: Request) {
   try {
-    await ensureSeedData();
     const auth = await requireAdmin(req, 'manage_orders');
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });

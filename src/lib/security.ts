@@ -108,7 +108,13 @@ export function maskPaymentRef(ref: string): string {
   return `${ref.slice(0, 4)}-••••-${ref.slice(-4)}`;
 }
 
-// Server-side scrypt passcode hashing
+// Server-side scrypt passcode hashing & timing-safe comparison
+export function timingSafeCompare(a: string, b: string): boolean {
+  const hashA = crypto.createHash('sha256').update(a).digest();
+  const hashB = crypto.createHash('sha256').update(b).digest();
+  return crypto.timingSafeEqual(hashA, hashB);
+}
+
 export function hashPasscode(passcode: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(passcode, salt, 64).toString('hex');
@@ -128,12 +134,18 @@ export function verifyPasscode(passcode: string, storedHash: string): boolean {
 // In-memory HMAC signing secret & ephemeral 2FA challenge store
 declare global {
   var _auraSessionSecret: string | undefined;
-  var _auraChallenges: Map<string, { code: string; email: string; role: AdminRole; expiresAt: number }> | undefined;
+  var _auraChallenges:
+    | Map<string, { code: string | null; email: string; role: AdminRole; expiresAt: number }>
+    | undefined;
 }
 
 function getSigningSecret(): string {
+  const configured = process.env['ADMIN_SESSION_SECRET']?.trim();
+  if (configured) {
+    return configured;
+  }
   if (!global._auraSessionSecret) {
-    global._auraSessionSecret = process.env['ADMIN_SESSION_SECRET'] || crypto.randomBytes(32).toString('hex');
+    global._auraSessionSecret = crypto.randomBytes(32).toString('hex');
   }
   return global._auraSessionSecret;
 }
@@ -145,7 +157,10 @@ function getChallengeStore() {
   return global._auraChallenges;
 }
 
-export function createTwoFactorChallenge(email: string, role: AdminRole): { challengeId: string; code: string; expiresInSeconds: number } {
+export function createTwoFactorChallenge(
+  email: string,
+  role: AdminRole,
+): { challengeId: string; previewCode: string | null; usesEnvCode: boolean; expiresInSeconds: number } {
   const store = getChallengeStore();
   // Prune expired
   const now = Date.now();
@@ -153,14 +168,27 @@ export function createTwoFactorChallenge(email: string, role: AdminRole): { chal
     if (v.expiresAt < now) store.delete(k);
   }
   const challengeId = crypto.randomBytes(16).toString('hex');
-  const code = String(crypto.randomInt(100000, 999999));
+  const env2faCode = process.env['ADMIN_2FA_CODE']?.trim();
+  const usesEnvCode = Boolean(env2faCode && /^\d{6}$/.test(env2faCode));
+  const ephemeralCode = usesEnvCode ? null : String(crypto.randomInt(100000, 999999));
+
   store.set(challengeId, {
-    code,
+    code: ephemeralCode,
     email,
     role,
     expiresAt: now + 5 * 60 * 1000,
   });
-  return { challengeId, code, expiresInSeconds: 300 };
+
+  if (!usesEnvCode && ephemeralCode && process.env['NODE_ENV'] === 'production') {
+    console.info(`[AURA Executive 2FA] One-time verification code for ${email}: ${ephemeralCode}`);
+  }
+
+  return {
+    challengeId,
+    previewCode: process.env['NODE_ENV'] !== 'production' ? ephemeralCode : null,
+    usesEnvCode,
+    expiresInSeconds: 300,
+  };
 }
 
 export function verifyTwoFactorChallenge(challengeId: string, code: string): { email: string; role: AdminRole } | null {
@@ -171,11 +199,15 @@ export function verifyTwoFactorChallenge(challengeId: string, code: string): { e
     store.delete(challengeId);
     return null;
   }
-  const expectedBuf = Buffer.from(entry.code);
-  const providedBuf = Buffer.from(code.trim());
-  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+
+  const provided = code.trim();
+  const env2faCode = process.env['ADMIN_2FA_CODE']?.trim();
+  const expected = entry.code ?? (env2faCode && /^\d{6}$/.test(env2faCode) ? env2faCode : null);
+
+  if (!expected || !timingSafeCompare(provided, expected)) {
     return null;
   }
+
   store.delete(challengeId);
   return { email: entry.email, role: entry.role };
 }
@@ -183,16 +215,21 @@ export function verifyTwoFactorChallenge(challengeId: string, code: string): { e
 export interface ExecutiveSessionPayload {
   email: string;
   role: AdminRole;
+  baseRole: AdminRole;
   csrfToken: string;
   iat: number;
   exp: number;
 }
 
-export function signExecutiveToken(email: string, role: AdminRole): { token: string; csrfToken: string; expiresAt: number } {
+export function signExecutiveToken(
+  email: string,
+  role: AdminRole,
+  baseRole: AdminRole = role,
+): { token: string; csrfToken: string; expiresAt: number } {
   const csrfToken = crypto.randomBytes(24).toString('hex');
   const now = Math.floor(Date.now() / 1000);
   const exp = now + 60 * 60 * 4; // 4 hours
-  const payload: ExecutiveSessionPayload = { email, role, csrfToken, iat: now, exp };
+  const payload: ExecutiveSessionPayload = { email, role, baseRole, csrfToken, iat: now, exp };
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
   return { token: `${encoded}.${sig}`, csrfToken, expiresAt: exp * 1000 };
@@ -211,6 +248,9 @@ export function verifyExecutiveToken(token: string): ExecutiveSessionPayload | n
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as ExecutiveSessionPayload;
     if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    if (!parsed.baseRole) {
+      parsed.baseRole = parsed.role;
+    }
     return parsed;
   } catch {
     return null;

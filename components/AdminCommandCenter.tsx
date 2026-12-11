@@ -99,6 +99,7 @@ interface ExecSession {
   csrfToken: string;
   email: string;
   role: AdminRole;
+  baseRole: AdminRole;
   expiresAt: number;
 }
 
@@ -110,8 +111,10 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
 
   // Auth Gate state
   const [passcodeConfigured, setPasscodeConfigured] = useState<boolean | null>(null);
+  const [googleOwnerConfigured, setGoogleOwnerConfigured] = useState<boolean>(false);
+  const [usesEnv2faCode, setUsesEnv2faCode] = useState<boolean>(false);
   const [authStep, setAuthStep] = useState<'credentials' | '2fa'>('credentials');
-  const [loginEmail, setLoginEmail] = useState('director@aura-luxury.com');
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [selectedRole, setSelectedRole] = useState<AdminRole>('super_admin');
   const [challengeId, setChallengeId] = useState('');
@@ -200,12 +203,18 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
     };
   }, [session, resetInactivityTimer]);
 
-  // Check whether Executive Passcode is configured on mount
+  // Check whether Executive Passcode / Google Owner auth is configured on mount
   useEffect(() => {
     fetch('/api/admin/auth')
       .then((r) => r.json())
-      .then((d) => setPasscodeConfigured(Boolean(d.passcodeConfigured)))
-      .catch(() => setPasscodeConfigured(false));
+      .then((d) => {
+        setPasscodeConfigured(Boolean(d.passcodeConfigured));
+        setGoogleOwnerConfigured(Boolean(d.googleOwnerConfigured));
+      })
+      .catch(() => {
+        setPasscodeConfigured(false);
+        setGoogleOwnerConfigured(false);
+      });
   }, []);
 
   const execFetch = useCallback(
@@ -254,35 +263,29 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
   };
 
   // Auth Gate Handlers
-  const handlePasswordOrClaimSubmit = async (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setAuthBusy(true);
     try {
-      const action = passcodeConfigured ? 'challenge' : 'claim';
-      const body =
-        action === 'claim'
-          ? { action: 'claim', email: loginEmail, password: loginPassword, role: selectedRole }
-          : {
-              action: 'challenge',
-              method: 'password',
-              email: loginEmail,
-              password: loginPassword,
-              role: selectedRole,
-            };
-
       const res = await fetch('/api/admin/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          action: 'challenge',
+          method: 'password',
+          email: loginEmail,
+          password: loginPassword,
+          role: selectedRole,
+        }),
       });
       const payload = await res.json();
       if (!res.ok) {
         setAuthError(payload.error || 'Authentication failed.');
         return;
       }
-      setPasscodeConfigured(true);
       setChallengeId(payload.challengeId);
+      setUsesEnv2faCode(Boolean(payload.usesEnvCode));
       setPreview2faCode(payload.verificationPreviewCode || '');
       setCodeInput(payload.verificationPreviewCode || '');
       setAuthStep('2fa');
@@ -321,6 +324,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
         return;
       }
       setChallengeId(payload.challengeId);
+      setUsesEnv2faCode(Boolean(payload.usesEnvCode));
       setPreview2faCode(payload.verificationPreviewCode || '');
       setCodeInput(payload.verificationPreviewCode || '');
       setAuthStep('2fa');
@@ -355,6 +359,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
         csrfToken: payload.csrfToken,
         email: payload.email,
         role: payload.role,
+        baseRole: payload.baseRole || payload.role,
         expiresAt: payload.expiresAt,
       };
       setSession(nextSession);
@@ -370,7 +375,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
   };
 
   const handleSwitchRole = async (nextRole: AdminRole) => {
-    if (!session || nextRole === session.role) return;
+    if (!session || nextRole === session.role || session.baseRole !== 'super_admin') return;
     try {
       const res = await execFetch('/api/admin/auth', {
         method: 'POST',
@@ -386,6 +391,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
         csrfToken: payload.csrfToken,
         email: payload.email,
         role: payload.role,
+        baseRole: payload.baseRole || session.baseRole,
         expiresAt: payload.expiresAt,
       };
       setSession(nextSession);
@@ -618,11 +624,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
             <div className="flex items-center gap-2.5 text-xs tracking-[0.18em] text-[#D4AF37] uppercase">
               <Shield className="h-4 w-4" strokeWidth={1.25} />
               <span>
-                {authStep === 'credentials'
-                  ? passcodeConfigured === false
-                    ? 'First-Run Executive Passcode Claim'
-                    : 'Executive Security Gate'
-                  : '2FA Security Verification'}
+                {authStep === 'credentials' ? 'Executive Security Gate' : '2FA Security Verification'}
               </span>
             </div>
             <Link
@@ -640,7 +642,7 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
           )}
 
           {authStep === 'credentials' ? (
-            <form onSubmit={handlePasswordOrClaimSubmit} className="mt-6 space-y-5">
+            <form onSubmit={handlePasswordSubmit} className="mt-6 space-y-5">
               {/* Role Preview Selector */}
               <div>
                 <div className="text-[10px] tracking-[0.18em] text-[#8C734B] uppercase">
@@ -667,6 +669,13 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                 </div>
               </div>
 
+              {passcodeConfigured === false && (
+                <div className="border border-[#8C734B]/40 bg-[#141414] px-4 py-3 text-[11px] leading-relaxed text-[#A39E93]">
+                  Executive password sign-in requires <span className="text-[#D4AF37]">ADMIN_PASSCODE</span> to be configured in server environment variables
+                  {googleOwnerConfigured ? ', or sign in via Google Owner below.' : '.'}
+                </div>
+              )}
+
               <label className="block">
                 <span className="text-[10px] tracking-[0.16em] text-[#A39E93] uppercase">
                   Executive Email
@@ -676,20 +685,18 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                   required
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
+                  placeholder="executive@aura-luxury.com"
                   className="mt-2 w-full border border-[#2A2A2A] bg-[#141414] px-4 py-3 text-xs text-[#F5EFE6] focus:border-[#D4AF37] focus:outline-none"
                 />
               </label>
 
               <label className="block">
                 <span className="text-[10px] tracking-[0.16em] text-[#A39E93] uppercase">
-                  {passcodeConfigured === false
-                    ? 'Set Initial Executive Vault Password (min 8 chars)'
-                    : 'Executive Vault Password'}
+                  Executive Vault Password
                 </span>
                 <input
                   type="password"
                   required
-                  minLength={passcodeConfigured === false ? 8 : 1}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="••••••••••••"
@@ -697,52 +704,50 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
                 />
               </label>
 
-              {passcodeConfigured === false && (
-                <p className="text-[11px] leading-relaxed text-[#A39E93]">
-                  First-run setup: choose your executive password to seal the vault with server-side scrypt hashing, or sign in directly with your verified Google account below.
-                </p>
-              )}
-
               <button
                 type="submit"
-                disabled={authBusy}
-                className="w-full bg-[#D4AF37] py-3.5 text-xs font-medium tracking-[0.2em] text-[#0E0E0E] uppercase transition-colors hover:bg-[#e1be4c] disabled:opacity-60"
+                disabled={authBusy || passcodeConfigured === false}
+                className="w-full bg-[#D4AF37] py-3.5 text-xs font-medium tracking-[0.2em] text-[#0E0E0E] uppercase transition-colors hover:bg-[#e1be4c] disabled:opacity-50"
               >
-                {authBusy
-                  ? 'VERIFYING CREDENTIALS...'
-                  : passcodeConfigured === false
-                    ? 'CLAIM VAULT & PROCEED TO 2FA'
-                    : 'CONTINUE TO 2FA VERIFICATION'}
+                {authBusy ? 'VERIFYING CREDENTIALS...' : 'CONTINUE TO 2FA VERIFICATION'}
               </button>
 
-              <div className="relative py-2 text-center text-[10px] tracking-[0.2em] text-[#8C734B] uppercase">
-                <span className="bg-[#1A1A1A] px-3">OR VERIFY VIA FIREBASE AUTH</span>
-                <div className="absolute inset-x-0 top-1/2 -z-10 h-[1px] bg-[#8C734B]/20" />
-              </div>
+              {googleOwnerConfigured && (
+                <>
+                  <div className="relative py-2 text-center text-[10px] tracking-[0.2em] text-[#8C734B] uppercase">
+                    <span className="bg-[#1A1A1A] px-3">OR VERIFY VIA FIREBASE AUTH</span>
+                    <div className="absolute inset-x-0 top-1/2 -z-10 h-[1px] bg-[#8C734B]/20" />
+                  </div>
 
-              <button
-                type="button"
-                disabled={authBusy}
-                onClick={handleGoogleExecutiveLogin}
-                className="flex w-full items-center justify-center gap-2 border border-[#D4AF37]/60 py-3 text-[11px] tracking-[0.18em] text-[#D4AF37] uppercase transition-colors hover:bg-[#D4AF37] hover:text-[#0E0E0E]"
-              >
-                <KeyRound className="h-3.5 w-3.5" strokeWidth={1.25} />
-                <span>SIGN IN WITH GOOGLE (OWNER)</span>
-              </button>
+                  <button
+                    type="button"
+                    disabled={authBusy}
+                    onClick={handleGoogleExecutiveLogin}
+                    className="flex w-full items-center justify-center gap-2 border border-[#D4AF37]/60 py-3 text-[11px] tracking-[0.18em] text-[#D4AF37] uppercase transition-colors hover:bg-[#D4AF37] hover:text-[#0E0E0E]"
+                  >
+                    <KeyRound className="h-3.5 w-3.5" strokeWidth={1.25} />
+                    <span>SIGN IN WITH GOOGLE (OWNER)</span>
+                  </button>
+                </>
+              )}
             </form>
           ) : (
             <form onSubmit={handleVerify2fa} className="mt-6 space-y-5">
               <div className="border border-[#D4AF37]/40 bg-[#141414] p-4 text-xs">
                 <div className="text-[10px] tracking-[0.18em] text-[#D4AF37] uppercase">
-                  Ephemeral 2FA Hardware Token Issued
+                  2FA Verification Challenge Issued
                 </div>
                 <p className="mt-1.5 leading-relaxed text-[#A39E93]">
-                  Enter the 6-digit verification code dispatched to your executive security channel to establish a CSRF-bound session.
+                  {usesEnv2faCode
+                    ? 'Enter your configured 6-digit executive 2FA security code to establish a CSRF-bound session.'
+                    : preview2faCode
+                      ? 'Enter the 6-digit verification code below to establish a CSRF-bound session.'
+                      : 'Enter the ephemeral 6-digit verification code written to the server logs to establish a CSRF-bound session.'}
                 </p>
                 {preview2faCode && (
                   <div className="mt-3 flex items-center justify-between border-t border-[#8C734B]/20 pt-3">
                     <span className="text-[10px] tracking-[0.14em] text-[#8C734B] uppercase">
-                      Vault Security Code
+                      Vault Security Code (Dev)
                     </span>
                     <span className="font-luxury-mono text-base tracking-[0.3em] text-[#D4AF37]">
                       {preview2faCode}
@@ -921,23 +926,25 @@ export function AdminCommandCenter({ initialTab = 'overview' }: { initialTab?: A
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {/* Live RBAC Role Switcher */}
-            <label className="flex items-center gap-2 text-xs">
-              <span className="hidden text-[10px] tracking-[0.14em] text-[#8C734B] uppercase md:inline">
-                RBAC Scope
-              </span>
-              <select
-                value={session.role}
-                onChange={(e) => handleSwitchRole(e.target.value as AdminRole)}
-                className="border border-[#D4AF37]/45 bg-[#1A1A1A] px-3 py-1.5 text-xs text-[#D4AF37] focus:border-[#D4AF37] focus:outline-none"
-              >
-                {ROLE_OPTIONS.map((r) => (
-                  <option key={r.id} value={r.id} className="bg-[#1A1A1A] text-[#F5EFE6]">
-                    {r.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {/* Live RBAC Role Switcher (Super Admin only) */}
+            {session.baseRole === 'super_admin' && (
+              <label className="flex items-center gap-2 text-xs">
+                <span className="hidden text-[10px] tracking-[0.14em] text-[#8C734B] uppercase md:inline">
+                  RBAC Scope
+                </span>
+                <select
+                  value={session.role}
+                  onChange={(e) => handleSwitchRole(e.target.value as AdminRole)}
+                  className="border border-[#D4AF37]/45 bg-[#1A1A1A] px-3 py-1.5 text-xs text-[#D4AF37] focus:border-[#D4AF37] focus:outline-none"
+                >
+                  {ROLE_OPTIONS.map((r) => (
+                    <option key={r.id} value={r.id} className="bg-[#1A1A1A] text-[#F5EFE6]">
+                      {r.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
 
             <button
               type="button"

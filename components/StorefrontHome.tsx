@@ -26,12 +26,18 @@ import type { CmsSettings, Product } from '../src/types/aura';
 interface StorefrontHomeProps {
   initialCms: CmsSettings;
   initialProducts: Product[];
+  dbUnavailable?: boolean;
 }
 
-export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomeProps) {
+export function StorefrontHome({
+  initialCms,
+  initialProducts,
+  dbUnavailable = false,
+}: StorefrontHomeProps) {
   const { openSalon, openMembership, wishlistIds, toggleWishlist } = useAura();
   const [cms, setCms] = useState<CmsSettings>(initialCms);
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [storeUnavailable, setStoreUnavailable] = useState<boolean>(dbUnavailable);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
   // Carousel state
@@ -95,6 +101,7 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
         const data = await res.json();
         if (data.cms) setCms(data.cms);
         if (Array.isArray(data.products)) setProducts(data.products);
+        if (typeof data.dbUnavailable === 'boolean') setStoreUnavailable(data.dbUnavailable);
       } catch {
         // keep current state
       }
@@ -271,6 +278,17 @@ export function StorefrontHome({ initialCms, initialProducts }: StorefrontHomePr
           className="relative border-t border-[#8C734B]/15 bg-[#0E0E0E] py-16 lg:py-24"
         >
           <div className="mx-auto max-w-[1440px] px-6 lg:px-14">
+            {storeUnavailable && (
+              <div className="mb-10 border border-[#D4AF37]/45 bg-[#1A1A1A] px-6 py-5 text-center">
+                <div className="text-[10px] tracking-[0.26em] text-[#D4AF37] uppercase">
+                  ATELIER VAULT NOTICE
+                </div>
+                <p className="mt-2 text-xs leading-relaxed text-[#F5EFE6]/85">
+                  The AURA Vault catalog is temporarily unavailable while our database reconnects. Please check back shortly or contact our Private Salon Concierge.
+                </p>
+              </div>
+            )}
+
             <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <div className="text-[11px] tracking-[0.26em] text-[#8C734B] uppercase">

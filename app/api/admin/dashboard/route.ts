@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { desc, eq } from 'drizzle-orm';
-import { db } from '../../../../src/db/index.ts';
+import { DatabaseUnavailableError, db } from '../../../../src/db/index.ts';
 import {
   appointments,
   auditLogs,
@@ -9,7 +9,6 @@ import {
   products,
   users,
 } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import { requireAdmin } from '../../../../src/lib/auth-server.ts';
 import {
   maskAddress,
@@ -22,7 +21,6 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request) {
   try {
-    await ensureSeedData();
     const auth = await requireAdmin(req, 'view_overview');
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
@@ -55,7 +53,7 @@ export async function GET(req: Request) {
       { month: 'Dec', value: Math.max(totalRevenue, 493900) },
     ];
 
-    // Mask sensitive VIP PII by default on server!
+    // Mask sensitive VIP PII by default on server
     const maskedOrders = orderRows.map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,
@@ -131,6 +129,10 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error('Admin dashboard GET failed:', error);
-    return NextResponse.json({ error: 'Unable to load executive telemetry.' }, { status: 500 });
+    const status = error instanceof DatabaseUnavailableError ? 503 : 500;
+    return NextResponse.json(
+      { error: status === 503 ? 'Database is temporarily unavailable.' : 'Unable to load executive telemetry.' },
+      { status },
+    );
   }
 }

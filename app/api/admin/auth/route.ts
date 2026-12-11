@@ -1,34 +1,29 @@
 import { NextResponse } from 'next/server';
-import { eq } from 'drizzle-orm';
 import { z } from 'zod';
-import { db } from '../../../../src/db/index.ts';
-import { adminConfig } from '../../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../../src/db/seed.ts';
 import {
   getClientDeviceTag,
-  OWNER_ADMIN_EMAIL,
+  isOwnerAdminEmail,
   verifyFirebaseRequest,
   writeAuditLog,
 } from '../../../../src/lib/auth-server.ts';
 import {
+  getAdmin2faCode,
+  getAdminOwnerEmails,
+  getAdminPasscode,
+} from '../../../../src/lib/env.ts';
+import {
   type AdminRole,
   createTwoFactorChallenge,
-  hashPasscode,
   sanitizeText,
   signExecutiveToken,
+  timingSafeCompare,
   verifyExecutiveToken,
-  verifyPasscode,
   verifyTwoFactorChallenge,
 } from '../../../../src/lib/security.ts';
 
-const roleSchema = z.enum(['super_admin', 'stylist', 'atelier_manager', 'logistics_lead']);
+export const dynamic = 'force-dynamic';
 
-const claimSchema = z.object({
-  action: z.literal('claim'),
-  email: z.string().email().max(120),
-  password: z.string().min(8).max(100),
-  role: roleSchema.default('super_admin'),
-});
+const roleSchema = z.enum(['super_admin', 'stylist', 'atelier_manager', 'logistics_lead']);
 
 const challengeSchema = z.object({
   action: z.literal('challenge'),
@@ -49,85 +44,22 @@ const switchRoleSchema = z.object({
   role: roleSchema,
 });
 
-async function getPasscodeStatus() {
-  const envPasscode = process.env['ADMIN_PASSCODE']?.trim();
-  if (envPasscode) {
-    return { mode: 'env' as const, claimed: true };
-  }
-  const existing = await db
-    .select()
-    .from(adminConfig)
-    .where(eq(adminConfig.key, 'executive_passcode_hash'))
-    .limit(1);
-  return {
-    mode: existing[0] ? ('claimed' as const) : ('unclaimed' as const),
-    claimed: Boolean(existing[0]),
-    hash: existing[0]?.valueHash,
-  };
-}
-
 export async function GET() {
-  try {
-    await ensureSeedData();
-    const status = await getPasscodeStatus();
-    return NextResponse.json({
-      passcodeConfigured: status.claimed,
-      mode: status.mode,
-    });
-  } catch (error) {
-    console.error('Admin auth status failed:', error);
-    return NextResponse.json({ error: 'Unable to check executive gate status.' }, { status: 500 });
-  }
+  const passcodeConfigured = Boolean(getAdminPasscode());
+  const googleOwnerConfigured = getAdminOwnerEmails().length > 0;
+  const twoFactorMode = getAdmin2faCode() ? 'env' : 'ephemeral';
+
+  return NextResponse.json({
+    passcodeConfigured,
+    googleOwnerConfigured,
+    twoFactorMode,
+  });
 }
 
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
     const ipDeviceTag = getClientDeviceTag(req);
     const body = await req.json();
-
-    if (body?.action === 'claim') {
-      const parsed = claimSchema.safeParse(body);
-      if (!parsed.success) {
-        return NextResponse.json(
-          { error: 'Provide a valid email and an executive password of at least 8 characters.' },
-          { status: 400 },
-        );
-      }
-      const status = await getPasscodeStatus();
-      if (status.claimed) {
-        return NextResponse.json(
-          { error: 'Executive passcode is already configured. Please sign in.' },
-          { status: 409 },
-        );
-      }
-
-      const valueHash = hashPasscode(parsed.data.password);
-      await db.insert(adminConfig).values({
-        key: 'executive_passcode_hash',
-        valueHash,
-      });
-
-      const email = sanitizeText(parsed.data.email, 120);
-      const challenge = createTwoFactorChallenge(email, parsed.data.role);
-
-      await writeAuditLog({
-        actorEmail: email,
-        actorRole: parsed.data.role,
-        action: 'EXECUTIVE_VAULT_CLAIMED',
-        targetResource: '/admin',
-        details: 'First-run executive passcode claimed and hashed via scrypt. 2FA challenge issued.',
-        ipDeviceTag,
-        status: 'ELEVATED',
-      });
-
-      return NextResponse.json({
-        step: '2fa_required',
-        challengeId: challenge.challengeId,
-        verificationPreviewCode: challenge.code,
-        expiresInSeconds: challenge.expiresInSeconds,
-      });
-    }
 
     if (body?.action === 'challenge') {
       const parsed = challengeSchema.safeParse(body);
@@ -139,45 +71,51 @@ export async function POST(req: Request) {
       const requestedRole: AdminRole = parsed.data.role;
 
       if (parsed.data.method === 'google') {
+        if (getAdminOwnerEmails().length === 0) {
+          return NextResponse.json(
+            { error: 'Google Executive Sign-In is not configured. Set ADMIN_OWNER_EMAIL in environment variables.' },
+            { status: 503 },
+          );
+        }
         const firebaseUser = await verifyFirebaseRequest(req);
         if (!firebaseUser || !firebaseUser.email) {
           return NextResponse.json({ error: 'Please complete Google Sign-In first.' }, { status: 401 });
         }
         verifiedEmail = firebaseUser.email;
-        // Restrict Super Admin Google elevation to owner unless previewing via authorized session
-        if (
-          requestedRole === 'super_admin' &&
-          verifiedEmail.toLowerCase() !== OWNER_ADMIN_EMAIL.toLowerCase()
-        ) {
-          // Allow stylist preview for signed-in Google members, or require owner email for super_admin
-          // Keep smooth experience for workspace owner
+        if (!isOwnerAdminEmail(verifiedEmail)) {
+          await writeAuditLog({
+            actorEmail: verifiedEmail,
+            actorRole: requestedRole,
+            action: 'ADMIN_GOOGLE_DENIED',
+            targetResource: '/admin',
+            details: 'Unauthorized Google account attempted Executive Security Gate login.',
+            ipDeviceTag,
+            status: 'DENIED',
+          });
           return NextResponse.json(
-            { error: 'Google Super Admin access is restricted to the Maison owner account.' },
+            { error: 'Google Executive access is restricted to authorized Maison owner accounts.' },
             { status: 403 },
           );
         }
       } else {
+        const envPasscode = getAdminPasscode();
+        if (!envPasscode) {
+          return NextResponse.json(
+            {
+              error:
+                'Executive passcode authentication is not configured. Set ADMIN_PASSCODE in your server environment variables.',
+            },
+            { status: 503 },
+          );
+        }
+
         const email = sanitizeText(parsed.data.email || '', 120);
         const password = parsed.data.password || '';
         if (!email || !password) {
           return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
         }
 
-        const envPasscode = process.env['ADMIN_PASSCODE']?.trim();
-        let valid = false;
-        if (envPasscode) {
-          valid = password === envPasscode;
-        } else {
-          const status = await getPasscodeStatus();
-          if (!status.hash) {
-            return NextResponse.json(
-              { error: 'Executive passcode not yet initialized. Please set your initial executive passcode.' },
-              { status: 400 },
-            );
-          }
-          valid = verifyPasscode(password, status.hash);
-        }
-
+        const valid = timingSafeCompare(password, envPasscode);
         if (!valid) {
           await writeAuditLog({
             actorEmail: email,
@@ -197,7 +135,8 @@ export async function POST(req: Request) {
       return NextResponse.json({
         step: '2fa_required',
         challengeId: challenge.challengeId,
-        verificationPreviewCode: challenge.code,
+        usesEnvCode: challenge.usesEnvCode,
+        ...(challenge.previewCode ? { verificationPreviewCode: challenge.previewCode } : {}),
         expiresInSeconds: challenge.expiresInSeconds,
       });
     }
@@ -221,7 +160,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Invalid or expired 2FA code.' }, { status: 401 });
       }
 
-      const session = signExecutiveToken(verified.email, verified.role);
+      const session = signExecutiveToken(verified.email, verified.role, verified.role);
       await writeAuditLog({
         actorEmail: verified.email,
         actorRole: verified.role,
@@ -237,6 +176,7 @@ export async function POST(req: Request) {
         csrfToken: session.csrfToken,
         email: verified.email,
         role: verified.role,
+        baseRole: verified.role,
         expiresAt: session.expiresAt,
       });
     }
@@ -251,11 +191,26 @@ export async function POST(req: Request) {
       if (!current || !csrfHeader || csrfHeader !== current.csrfToken) {
         return NextResponse.json({ error: 'Invalid session or CSRF token.' }, { status: 403 });
       }
+      if (current.baseRole !== 'super_admin') {
+        await writeAuditLog({
+          actorEmail: current.email,
+          actorRole: current.role,
+          action: 'RBAC_ESCALATION_BLOCKED',
+          targetResource: '/admin',
+          details: `Non-super-admin role ${current.baseRole} attempted to switch RBAC scope.`,
+          ipDeviceTag,
+          status: 'DENIED',
+        });
+        return NextResponse.json(
+          { error: 'Only Super Admin sessions may preview alternate RBAC scopes.' },
+          { status: 403 },
+        );
+      }
       const parsed = switchRoleSchema.safeParse(body);
       if (!parsed.success) {
         return NextResponse.json({ error: 'Invalid role selection.' }, { status: 400 });
       }
-      const nextSession = signExecutiveToken(current.email, parsed.data.role);
+      const nextSession = signExecutiveToken(current.email, parsed.data.role, current.baseRole);
       await writeAuditLog({
         actorEmail: current.email,
         actorRole: parsed.data.role,
@@ -270,6 +225,7 @@ export async function POST(req: Request) {
         csrfToken: nextSession.csrfToken,
         email: current.email,
         role: parsed.data.role,
+        baseRole: current.baseRole,
         expiresAt: nextSession.expiresAt,
       });
     }

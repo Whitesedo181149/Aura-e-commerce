@@ -1,9 +1,8 @@
 import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { db } from '../../../src/db/index.ts';
+import { DatabaseUnavailableError, db } from '../../../src/db/index.ts';
 import { orders, products, users } from '../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../src/db/seed.ts';
 import {
   getClientDeviceTag,
   upsertFirebaseUser,
@@ -12,9 +11,10 @@ import {
 } from '../../../src/lib/auth-server.ts';
 import { orderCreateSchema, sanitizeText } from '../../../src/lib/security.ts';
 
+export const dynamic = 'force-dynamic';
+
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
     const body = await req.json();
     const parsed = orderCreateSchema.safeParse(body);
     if (!parsed.success) {
@@ -125,6 +125,15 @@ export async function POST(req: Request) {
     );
   } catch (error) {
     console.error('Order creation failed:', error);
-    return NextResponse.json({ error: 'Unable to process white-glove acquisition.' }, { status: 500 });
+    const status = error instanceof DatabaseUnavailableError ? 503 : 500;
+    return NextResponse.json(
+      {
+        error:
+          status === 503
+            ? 'Store acquisition services are temporarily unavailable.'
+            : 'Unable to process white-glove acquisition.',
+      },
+      { status },
+    );
   }
 }

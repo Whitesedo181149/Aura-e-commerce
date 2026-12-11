@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { db } from '../../../src/db/index.ts';
 import { products } from '../../../src/db/schema.ts';
-import { ensureSeedData } from '../../../src/db/seed.ts';
 import { getGeminiClient } from '../../../src/lib/gemini.ts';
 import { sanitizeText } from '../../../src/lib/security.ts';
+
+export const dynamic = 'force-dynamic';
 
 const conciergeSchema = z.object({
   message: z.string().min(2).max(600),
@@ -22,7 +23,6 @@ const conciergeSchema = z.object({
 
 export async function POST(req: Request) {
   try {
-    await ensureSeedData();
     const body = await req.json();
     const parsed = conciergeSchema.safeParse(body);
     if (!parsed.success) {
@@ -32,18 +32,25 @@ export async function POST(req: Request) {
     const ai = getGeminiClient();
     if (!ai) {
       return NextResponse.json(
-        { error: 'AI Concierge key is not configured in Settings > Secrets.' },
+        { error: 'AI Concierge key (GEMINI_API_KEY) is not configured on the server.' },
         { status: 503 },
       );
     }
 
-    const catalog = await db.select().from(products);
-    const catalogSummary = catalog
-      .map(
-        (p) =>
-          `- ${p.name} by ${p.maison} (${p.category}, $${p.price.toLocaleString()}, ${p.material}, ${p.availability}, Cert: ${p.certificateId})`,
-      )
-      .join('\n');
+    let catalogSummary = 'Catalog currently syncing — offer bespoke Parisian haute couture & high-jewelry consultation.';
+    try {
+      const catalog = await db.select().from(products);
+      if (catalog.length > 0) {
+        catalogSummary = catalog
+          .map(
+            (p) =>
+              `- ${p.name} by ${p.maison} (${p.category}, $${p.price.toLocaleString()}, ${p.material}, ${p.availability}, Cert: ${p.certificateId})`,
+          )
+          .join('\n');
+      }
+    } catch (dbErr) {
+      console.warn('Concierge catalog lookup skipped (database unreachable):', dbErr);
+    }
 
     const conversationContext = parsed.data.history
       .map((m) => `${m.role === 'user' ? 'Client' : 'AURA Concierge'}: ${sanitizeText(m.content, 600)}`)
